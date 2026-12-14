@@ -14,6 +14,7 @@ use App\Services\GeoFlow\NewsSourcePublicationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class NewsSourceDecouplingTest extends TestCase
@@ -207,8 +208,12 @@ class NewsSourceDecouplingTest extends TestCase
         Category::query()->whereKey($article->category_id)->update(['slug' => 'news-source']);
 
         $migration = require database_path('migrations/2026_12_14_000001_add_news_source_decoupling_fields.php');
+        $migration->down();
+        $this->assertFalse(Schema::hasColumn('articles', 'content_purpose'));
+
         $migration->up();
 
+        $this->assertTrue(Schema::hasColumn('articles', 'content_purpose'));
         $this->assertSame(
             Article::CONTENT_PURPOSE_NEWS_SOURCE,
             $article->fresh()->content_purpose,
