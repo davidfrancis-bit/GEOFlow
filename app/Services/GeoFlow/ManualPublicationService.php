@@ -134,7 +134,12 @@ class ManualPublicationService
                 throw new DomainException((string) __('admin.manual_publications.error.invalid_transition'));
             }
             if ($current->isReopenTransition($targetStatus) && $targetStatus === ManualPublication::STATUS_READY) {
-                return $this->create($this->retryPayload($current), $actor);
+                $article = $current->article_id === null
+                    ? null
+                    : Article::query()->find((int) $current->article_id);
+                if ($article instanceof Article && $article->isNewsSource()) {
+                    return $this->create($this->retryPayload($current), $actor);
+                }
             }
             if ($current->article_id !== null && in_array($targetStatus, [
                 ManualPublication::STATUS_READY,
