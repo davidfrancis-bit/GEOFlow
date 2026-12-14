@@ -71,6 +71,9 @@ return new class extends Migration
                 if (Schema::hasColumn('articles', 'content_purpose')) {
                     $table->dropIndex(['content_purpose']);
                 }
+                if (Schema::hasColumn('articles', 'source_article_id')) {
+                    $table->dropIndex(['source_article_id']);
+                }
                 $columns = array_values(array_filter([
                     Schema::hasColumn('articles', 'content_purpose') ? 'content_purpose' : null,
                     Schema::hasColumn('articles', 'source_article_id') ? 'source_article_id' : null,

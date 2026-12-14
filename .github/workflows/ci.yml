@@ -190,6 +190,11 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
+      - name: Create PostgreSQL migration-roundtrip database
+        env:
+          PGPASSWORD: geoflow_test_password
+        run: createdb --host=127.0.0.1 --port=5432 --username=geoflow_test geoflow_migration_test
+
       - name: Exercise PostgreSQL migration up, down, and up
         env:
           APP_ENV: testing
@@ -197,7 +202,7 @@ jobs:
           DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
           DB_PORT: 5432
-          DB_DATABASE: geoflow_hosted_test
+          DB_DATABASE: geoflow_migration_test
           DB_USERNAME: geoflow_test
           DB_PASSWORD: geoflow_test_password
           DB_URL: ''

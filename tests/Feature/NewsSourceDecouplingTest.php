@@ -80,6 +80,7 @@ class NewsSourceDecouplingTest extends TestCase
             'category' => 'claim',
         ]);
         $scanner = app(ArticleRiskScanner::class);
+        $scanner->clearRuleCache();
         $scan = $scanner->record($article, 'test');
         $service = app(NewsSourcePublicationService::class);
 

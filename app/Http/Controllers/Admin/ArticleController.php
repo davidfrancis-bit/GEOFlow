@@ -819,7 +819,12 @@ class ArticleController extends Controller
         $this->assertArticlesInProjectScope($request, [$articleId]);
         $runAiQualityAfterSave = $request->boolean('run_ai_quality_after_save');
         $article = Article::query()->whereKey($articleId)->firstOrFail();
-        $payload = $this->validateArticleForm($request, true, (bool) $article->is_ai_generated);
+        $payload = $this->validateArticleForm(
+            $request,
+            true,
+            (bool) $article->is_ai_generated,
+            (string) ($article->content_purpose ?? Article::CONTENT_PURPOSE_WEBSITE),
+        );
         app(UrlChangeGuard::class)->article($article, $payload, $request->user('admin'));
         $canManageProtectedWorkflows = $request->user('admin')?->canManageProtectedWorkflows() === true;
 
@@ -1595,7 +1600,12 @@ class ArticleController extends Controller
      *     is_ai_generated: bool
      * }
      */
-    private function validateArticleForm(Request $request, bool $isEdit, bool $cleanAiGenerated = false): array
+    private function validateArticleForm(
+        Request $request,
+        bool $isEdit,
+        bool $cleanAiGenerated = false,
+        string $defaultContentPurpose = Article::CONTENT_PURPOSE_WEBSITE,
+    ): array
     {
         $keyPrefix = $isEdit ? 'admin.article_edit.error' : 'admin.article_create.error';
 
@@ -1610,7 +1620,7 @@ class ArticleController extends Controller
             'status' => ['required', 'string', $isEdit ? 'in:keep,draft,published,private,scheduled' : 'in:draft,published,private'],
             'workflow_version' => ['nullable', 'integer', 'min:0'],
             'review_status' => ['required', 'string', $isEdit ? 'in:keep,pending,approved,rejected,auto_approved' : 'in:pending,approved,rejected,auto_approved'],
-            'content_purpose' => ['required', 'string', 'in:website,news_source'],
+            'content_purpose' => ['nullable', 'string', 'in:website,news_source'],
             'source_article_id' => ['nullable', 'integer', 'min:1', 'exists:articles,id'],
             'news_version' => ['nullable', 'string', 'max:30'],
             'risk_override_reason' => ['nullable', 'string', 'max:1000'],
@@ -1629,6 +1639,8 @@ class ArticleController extends Controller
             'author_id.required' => __($keyPrefix.'.author_required'),
             'author_id.min' => __($keyPrefix.'.author_required'),
         ]);
+
+        $validated['content_purpose'] ??= $defaultContentPurpose;
 
         if ($cleanAiGenerated || (bool) ($validated['is_ai_generated'] ?? false)) {
             $validated = $this->articleCitationMarkerCleaner->cleanArticleFields($validated);
