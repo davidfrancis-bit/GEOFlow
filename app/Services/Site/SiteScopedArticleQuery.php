@@ -42,6 +42,10 @@ final class SiteScopedArticleQuery
             return $query
                 ->published()
                 ->where(function (Builder $articles): void {
+                    $articles->whereNull('articles.content_purpose')
+                        ->orWhere('articles.content_purpose', Article::CONTENT_PURPOSE_WEBSITE);
+                })
+                ->where(function (Builder $articles): void {
                     $articles
                         ->whereNull('articles.task_id')
                         ->orWhereHas('task', fn (Builder $task): Builder => $task

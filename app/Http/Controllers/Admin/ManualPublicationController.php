@@ -157,6 +157,8 @@ class ManualPublicationController extends Controller
                 $admin,
                 completionUrl: $request->validated('completion_url'),
                 resultNote: $request->validated('result_note'),
+                rejectionReasonCode: $request->validated('rejection_reason_code'),
+                rejectionNote: $request->validated('rejection_note'),
             );
         } catch (DomainException|ManualPublicationConflictException $exception) {
             return back()->withInput()->withErrors($exception->getMessage());

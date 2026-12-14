@@ -14,6 +14,12 @@ class Article extends Model
 {
     use SoftDeletes;
 
+    public const CONTENT_PURPOSE_WEBSITE = 'website';
+
+    public const CONTENT_PURPOSE_NEWS_SOURCE = 'news_source';
+
+    public const CONTENT_PURPOSES = [self::CONTENT_PURPOSE_WEBSITE, self::CONTENT_PURPOSE_NEWS_SOURCE];
+
     protected $table = 'articles';
 
     protected $attributes = ['workflow_version' => 1];
@@ -66,6 +72,9 @@ class Article extends Model
         'meta_description',
         'status',
         'review_status',
+        'content_purpose',
+        'source_article_id',
+        'news_version',
         'publication_intent',
         'workflow_version',
         'view_count',
@@ -88,6 +97,7 @@ class Article extends Model
             'task_id' => 'integer',
             'project_id' => 'integer',
             'source_title_id' => 'integer',
+            'source_article_id' => 'integer',
             'view_count' => 'integer',
             'workflow_version' => 'integer',
             'is_ai_generated' => 'integer',
@@ -124,6 +134,16 @@ class Article extends Model
     public function sourceTitle(): BelongsTo
     {
         return $this->belongsTo(Title::class, 'source_title_id');
+    }
+
+    public function sourceArticle(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'source_article_id')->withTrashed();
+    }
+
+    public function isNewsSource(): bool
+    {
+        return (string) $this->content_purpose === self::CONTENT_PURPOSE_NEWS_SOURCE;
     }
 
     public function articleImages(): HasMany

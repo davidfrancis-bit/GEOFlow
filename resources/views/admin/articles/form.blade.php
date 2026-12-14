@@ -67,6 +67,9 @@
         'meta_description' => old('meta_description', (string) ($articleForm['meta_description'] ?? '')),
         'status' => old('status', $isEdit ? 'keep' : 'draft'),
         'review_status' => old('review_status', $isEdit ? 'keep' : 'pending'),
+        'content_purpose' => old('content_purpose', (string) ($articleForm['content_purpose'] ?? 'website')),
+        'source_article_id' => old('source_article_id', (string) ($articleForm['source_article_id'] ?? '')),
+        'news_version' => old('news_version', (string) ($articleForm['news_version'] ?? '')),
         'category_id' => old('category_id', (string) ($articleForm['category_id'] ?? '')),
         'author_id' => old('author_id', (string) ($articleForm['author_id'] ?? '')),
         'slug' => (string) ($articleForm['slug'] ?? ''),
@@ -1468,6 +1471,19 @@
                                     <option value="rejected" @selected($formData['review_status'] === 'rejected')>{{ __('admin.articles.review.rejected') }}</option>
                                 </select>
                                 <p class="mt-2 text-xs text-gray-500">{{ __('article_workflow.review_help') }}</p>
+                            </div>
+                            <div class="rounded-lg border border-indigo-100 bg-indigo-50/60 p-4 space-y-3">
+                                <div class="text-sm font-semibold text-gray-900">新闻源稿件解耦</div>
+                                <div>
+                                    <label for="content_purpose" class="block text-sm font-medium text-gray-700">内容用途</label>
+                                    <select id="content_purpose" name="content_purpose" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                        <option value="website" @selected($formData['content_purpose'] === 'website')>官网文章</option>
+                                        <option value="news_source" @selected($formData['content_purpose'] === 'news_source')>新闻源稿件</option>
+                                    </select>
+                                </div>
+                                <div><label for="news_version" class="block text-sm font-medium text-gray-700">新闻源版本</label><input id="news_version" name="news_version" value="{{ $formData['news_version'] }}" maxlength="30" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm"></div>
+                                <div><label for="source_article_id" class="block text-sm font-medium text-gray-700">来源文章 ID（可选）</label><input id="source_article_id" type="number" min="1" name="source_article_id" value="{{ $formData['source_article_id'] }}" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm"></div>
+                                <p class="text-xs text-indigo-800">新闻源稿件不要求先发布到官网；发稿前必须审核通过且风险扫描新鲜、无阻断。</p>
                             </div>
                             <div>
                                 <label for="risk_override_reason" class="block text-sm font-medium text-gray-700">{{ __('admin.articles.quality_scorecard.risk_override_reason') }}</label>

@@ -548,6 +548,9 @@ class ArticleController extends Controller
                     'meta_description' => $payload['meta_description'],
                     'category_id' => (int) $payload['category_id'],
                     'author_id' => (int) $payload['author_id'],
+                    'content_purpose' => $payload['content_purpose'],
+                    'source_article_id' => $payload['source_article_id'] ?? null,
+                    'news_version' => $payload['news_version'] ?? null,
                     'source_title_id' => $sourceTitle?->id,
                     'status' => 'draft',
                     'review_status' => 'pending',
@@ -630,6 +633,9 @@ class ArticleController extends Controller
                 'meta_description' => (string) ($article->meta_description ?? ''),
                 'status' => (string) $article->status,
                 'review_status' => (string) $article->review_status,
+                'content_purpose' => (string) ($article->content_purpose ?? Article::CONTENT_PURPOSE_WEBSITE),
+                'source_article_id' => (string) ($article->source_article_id ?? ''),
+                'news_version' => (string) ($article->news_version ?? ''),
                 'workflow_version' => (int) $article->workflow_version,
                 'publication_intent' => (string) $article->publication_intent,
                 'category_id' => (string) $article->category_id,
@@ -860,6 +866,9 @@ class ArticleController extends Controller
                     'meta_description' => $payload['meta_description'],
                     'category_id' => (int) $payload['category_id'],
                     'author_id' => (int) $payload['author_id'],
+                    'content_purpose' => $payload['content_purpose'],
+                    'source_article_id' => $payload['source_article_id'] ?? null,
+                    'news_version' => $payload['news_version'] ?? null,
                     'is_hot' => (bool) ($payload['is_hot'] ?? false),
                     'is_featured' => (bool) ($payload['is_featured'] ?? false),
                     'ai_quality_policy_version' => $contentChanged
@@ -1071,6 +1080,7 @@ class ArticleController extends Controller
         $status = (string) $request->query('status', '');
         $reviewStatus = (string) $request->query('review_status', '');
         $aiQualityStatus = (string) $request->query('ai_quality_status', '');
+        $contentPurpose = (string) $request->query('content_purpose', '');
 
         if (! in_array($status, ['draft', 'published', 'private'], true)) {
             $status = '';
@@ -1083,12 +1093,16 @@ class ArticleController extends Controller
         if (! in_array($aiQualityStatus, ['passed', 'needs_review', 'blocked', 'pending', 'failed', 'stale', 'disabled'], true)) {
             $aiQualityStatus = '';
         }
+        if (! in_array($contentPurpose, Article::CONTENT_PURPOSES, true)) {
+            $contentPurpose = '';
+        }
 
         return [
             'task_id' => max(0, (int) $request->query('task_id', 0)),
             'status' => $status,
             'review_status' => $reviewStatus,
             'ai_quality_status' => $aiQualityStatus,
+            'content_purpose' => $contentPurpose,
             'author_id' => max(0, (int) $request->query('author_id', 0)),
             'distribution_channel_ids' => $this->extractDistributionChannelIds($request),
             'date_from' => trim((string) $request->query('date_from', '')),
@@ -1153,6 +1167,10 @@ class ArticleController extends Controller
 
         if (($filters['trashed'] ?? false) === false && $filters['review_status'] !== '') {
             $query->where('review_status', $filters['review_status']);
+        }
+
+        if (($filters['trashed'] ?? false) === false && ($filters['content_purpose'] ?? '') !== '') {
+            $query->where('content_purpose', $filters['content_purpose']);
         }
 
         if (($filters['trashed'] ?? false) === false && $filters['ai_quality_status'] !== '') {
@@ -1589,6 +1607,9 @@ class ArticleController extends Controller
             'status' => ['required', 'string', $isEdit ? 'in:keep,draft,published,private,scheduled' : 'in:draft,published,private'],
             'workflow_version' => ['nullable', 'integer', 'min:0'],
             'review_status' => ['required', 'string', $isEdit ? 'in:keep,pending,approved,rejected,auto_approved' : 'in:pending,approved,rejected,auto_approved'],
+            'content_purpose' => ['required', 'string', 'in:website,news_source'],
+            'source_article_id' => ['nullable', 'integer', 'min:1', 'exists:articles,id'],
+            'news_version' => ['nullable', 'string', 'max:30'],
             'risk_override_reason' => ['nullable', 'string', 'max:1000'],
             'is_hot' => ['nullable', 'boolean'],
             'is_featured' => ['nullable', 'boolean'],

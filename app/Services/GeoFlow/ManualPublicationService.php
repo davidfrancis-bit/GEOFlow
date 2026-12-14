@@ -26,6 +26,7 @@ class ManualPublicationService
         private readonly ManualPublicationDuplicateDetector $duplicateDetector,
         private readonly PublicationPayloadBuilder $publicationPayloadBuilder,
         private readonly ArticlePublicationQualityGate $publicationQualityGate,
+        private readonly NewsSourcePublicationService $newsSourcePublicationService,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -107,13 +108,15 @@ class ManualPublicationService
         Admin $actor,
         ?string $completionUrl = null,
         ?string $resultNote = null,
+        ?string $rejectionReasonCode = null,
+        ?string $rejectionNote = null,
         bool $fromDistribution = false,
     ): ManualPublication {
         if ($manualPublication->source_distribution_id !== null && in_array($targetStatus, [ManualPublication::STATUS_READY, ManualPublication::STATUS_IN_PROGRESS], true) && ! $fromDistribution) {
             throw new DomainException('该工单由分发快照管理，请通过源分发重新入队。');
         }
 
-        return DB::transaction(function () use ($manualPublication, $targetStatus, $expectedRevision, $actor, $completionUrl, $resultNote, $fromDistribution): ManualPublication {
+        return DB::transaction(function () use ($manualPublication, $targetStatus, $expectedRevision, $actor, $completionUrl, $resultNote, $rejectionReasonCode, $rejectionNote, $fromDistribution): ManualPublication {
             $current = ManualPublication::query()
                 ->whereKey($manualPublication->getKey())
                 ->lockForUpdate()
@@ -156,6 +159,8 @@ class ManualPublicationService
                 'status_changed_at' => $transitionedAt,
                 'revision' => $expectedRevision + 1,
                 'result_note' => $normalizedResultNote,
+                'rejection_reason_code' => in_array($targetStatus, [ManualPublication::STATUS_FAILED, ManualPublication::STATUS_SKIPPED], true) ? trim((string) $rejectionReasonCode) ?: null : null,
+                'rejection_note' => in_array($targetStatus, [ManualPublication::STATUS_FAILED, ManualPublication::STATUS_SKIPPED], true) ? trim((string) $rejectionNote) ?: $normalizedResultNote : null,
             ];
 
             if ($targetStatus === ManualPublication::STATUS_READY) {
@@ -276,7 +281,14 @@ class ManualPublicationService
             }
             $targetStatus = (string) ($data['status'] ?? $existing?->status ?? ManualPublication::STATUS_DRAFT);
             if (in_array($targetStatus, [ManualPublication::STATUS_READY, ManualPublication::STATUS_IN_PROGRESS], true)) {
-                $this->assertSourceArticleQuality((int) $article->id, 'manual_publication_prepare');
+                if ($article->isNewsSource() && config('geoflow.news_source_decoupling_enabled', true)) {
+                    $eligibility = $this->newsSourcePublicationService->eligibility($article);
+                    if (! $eligibility['eligible']) {
+                        throw new DomainException('新闻源稿件暂不可发稿：'.implode('、', $eligibility['reasons']));
+                    }
+                } else {
+                    $this->assertSourceArticleQuality((int) $article->id, 'manual_publication_prepare');
+                }
             }
         }
 
@@ -313,6 +325,7 @@ class ManualPublicationService
         ]);
 
         $sourceSnapshot = $existing?->source_snapshot;
+        $preflightSnapshot = $existing?->preflight_snapshot;
         if ($article instanceof Article && ((int) $existing?->article_id !== (int) $article->getKey() || ! is_array($sourceSnapshot))) {
             $sourceSnapshot = [
                 'article_id' => (int) $article->getKey(),
@@ -325,9 +338,21 @@ class ManualPublicationService
             ];
         }
 
+        if ($article instanceof Article && $article->isNewsSource() && config('geoflow.news_source_decoupling_enabled', true)) {
+            $scan = $article->latestRiskScan()->first();
+            if ($scan !== null && $this->newsSourcePublicationService->snapshotIsFresh($article, $preflightSnapshot)) {
+                // 保留现有新鲜预检快照，避免编辑订单时无意义地改变审计时间。
+            } elseif ($scan !== null && $this->newsSourcePublicationService->eligibility($article)['eligible']) {
+                $preflightSnapshot = $this->newsSourcePublicationService->snapshot($article, $scan->toArray());
+            } else {
+                $preflightSnapshot = null;
+            }
+        }
+
         return [
             'type' => $type,
             'article_id' => $article?->getKey(),
+            'news_version' => $article?->news_version,
             'persona_id' => $persona->getKey(),
             'account_id' => $account?->getKey(),
             'assigned_admin_id' => empty($data['assigned_admin_id']) ? null : (int) $data['assigned_admin_id'],
@@ -339,6 +364,7 @@ class ManualPublicationService
             'content' => $content,
             'content_fingerprint' => $contentFingerprint,
             'source_snapshot' => $type === ManualPublication::TYPE_POST ? $sourceSnapshot : null,
+            'preflight_snapshot' => $type === ManualPublication::TYPE_POST ? $preflightSnapshot : null,
             'identity_snapshot' => $this->identitySnapshot($persona, $account),
             'disclosure_snapshot' => trim((string) ($persona->disclosure_text ?? '')) ?: null,
             'risk_status' => (string) Arr::get($riskResult, 'status', 'clean'),

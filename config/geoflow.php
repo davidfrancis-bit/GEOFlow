@@ -69,6 +69,9 @@ if (array_diff($normalizedPrimaryHostCandidates, $primaryHosts) !== []) {
 
 return [
 
+    // 新闻源稿件与官网发布解耦开关；关闭后不启用新闻源专用资格逻辑。
+    'news_source_decoupling_enabled' => filter_var(env('GEOFLOW_NEWS_SOURCE_DECOUPLING_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+
     // 仅在 Web、队列与升级进程共用主题存储和升级锁目录时开启。多节点部署须先验证跨进程可见性。
     'link_pool_theme_shared_storage' => filter_var(env('GEOFLOW_LINK_POOL_THEME_SHARED_STORAGE', false), FILTER_VALIDATE_BOOLEAN),
     'link_pool_theme_readback_base_url' => rtrim((string) env('GEOFLOW_LINK_POOL_THEME_READBACK_BASE_URL', ''), '/'),
