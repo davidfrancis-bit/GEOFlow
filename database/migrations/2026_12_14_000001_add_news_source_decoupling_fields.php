@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -20,6 +21,12 @@ return new class extends Migration
                     $table->string('news_version', 30)->nullable()->after('source_article_id');
                 }
             });
+
+            if (Schema::hasTable('categories') && Schema::hasColumn('categories', 'slug')) {
+                DB::table('articles')
+                    ->whereIn('category_id', DB::table('categories')->select('id')->where('slug', 'news-source'))
+                    ->update(['content_purpose' => 'news_source']);
+            }
         }
 
         if (Schema::hasTable('manual_publications')) {

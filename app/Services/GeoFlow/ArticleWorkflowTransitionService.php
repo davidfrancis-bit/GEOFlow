@@ -18,6 +18,8 @@ class ArticleWorkflowTransitionService
         private readonly ArticlePublicationQualityGate $publicationQualityGate,
         private readonly ArticlePublicationEligibilityService $publicationEligibility,
         private readonly ArticlePublicationDeliveryService $publicationDelivery,
+        private readonly ArticleRiskGate $riskGate,
+        private readonly ArticleRiskScanner $riskScanner,
     ) {}
 
     public function contentChanged(Article $article, ?int $adminId = null): Article
@@ -29,8 +31,10 @@ class ArticleWorkflowTransitionService
             $locked->setRelation('task', $task);
             $locked->update([
                 'workflow_version' => (int) $locked->workflow_version + 1,
-                'review_status' => $locked->review_status === 'rejected' ? 'rejected'
-                    : ($this->publicationEligibility->manualReviewRequired($locked) ? 'pending' : 'auto_approved'),
+                'review_status' => $locked->isNewsSource()
+                    ? 'pending'
+                    : ($locked->review_status === 'rejected' ? 'rejected'
+                        : ($this->publicationEligibility->manualReviewRequired($locked) ? 'pending' : 'auto_approved')),
             ]);
 
             return $locked->refresh();
@@ -85,13 +89,14 @@ class ArticleWorkflowTransitionService
         ?int $adminId = null,
         ?string $note = null,
         ?int $expectedVersion = null,
+        ?string $riskOverrideReason = null,
     ): Article {
         if (! in_array($action, ['approve', 'reject', 'revoke', 'hold', 'private', 'schedule', 'publish'], true)) {
             throw new RuntimeException('unknown_workflow_action');
         }
         $published = false;
         $outboundFence = null;
-        $result = DB::transaction(function () use ($article, $action, $adminId, $note, $expectedVersion, &$published, &$outboundFence) {
+        $result = DB::transaction(function () use ($article, $action, $adminId, $note, $expectedVersion, $riskOverrideReason, &$published, &$outboundFence) {
             $taskId = (int) Article::query()->whereKey($article->id)->value('task_id');
             $task = $this->lockTaskBeforeArticle($taskId);
             $locked = $this->lockArticleAfterTask((int) $article->id, $taskId);
@@ -109,6 +114,25 @@ class ArticleWorkflowTransitionService
             if ($action === 'publish' && ($locked->review_status === 'rejected'
                 || ($eligibility->manualReviewRequired($locked) && ! $eligibility->hasCurrentApproval($locked)))) {
                 throw new RuntimeException('article_not_publishable');
+            }
+            if ($action === 'approve') {
+                $scan = $locked->latestRiskScan()->first();
+                if ($scan === null || ! $this->riskScanner->isFresh($locked, $scan)) {
+                    $scan = $this->riskScanner->record($locked, 'manual_review_approval', $adminId);
+                }
+                if (collect($scan->matches)->contains(
+                    static fn (array $match): bool => ($match['category'] ?? null) === 'non_simplified_chinese',
+                )) {
+                    throw new ArticleRiskGateException($scan);
+                }
+                if ($locked->isNewsSource()) {
+                    $this->riskGate->check(
+                        $locked,
+                        'manual_review_approval',
+                        $adminId,
+                        $riskOverrideReason,
+                    );
+                }
             }
             $updates = match ($action) {
                 'approve' => ['review_status' => 'approved'],

@@ -45,7 +45,7 @@ class ArticleGeoFlowService
         $page = max(1, $page);
         $perPage = max(1, min(100, $perPage));
 
-        $query = Article::query();
+        $query = Article::query()->notNewsSource();
 
         $qualityFilter = trim((string) ($filters['ai_quality_status'] ?? ''));
         if ($qualityFilter !== '') {
@@ -142,7 +142,12 @@ class ArticleGeoFlowService
                     'rejected' => 'reject',
                     default => 'revoke',
                 };
-                $article = $this->articleWorkflowTransitionService->humanAction($article, $reviewAction, $auditAdminId);
+                $article = $this->articleWorkflowTransitionService->humanAction(
+                    $article,
+                    $reviewAction,
+                    $auditAdminId,
+                    riskOverrideReason: (string) $normalized['risk_override_reason'],
+                );
                 $publicationAction = match ($normalized['status']) {
                     'published' => 'publish',
                     'private' => 'private',
@@ -238,6 +243,16 @@ class ArticleGeoFlowService
             'images' => $images,
             'ai_quality' => $this->aiQualityDetail($article),
         ];
+    }
+
+    public function getPublicArticle(int $articleId): array
+    {
+        $exists = Article::query()->notNewsSource()->whereKey($articleId)->exists();
+        if (! $exists) {
+            throw new ApiException('article_not_found', '文章不存在', 404);
+        }
+
+        return $this->getArticle($articleId);
     }
 
     /** @return array<string, mixed> */
@@ -522,7 +537,7 @@ class ArticleGeoFlowService
                 unset($normalized['task_id'], $normalized['ai_quality_policy_version']);
             }
             if ($normalized !== []) {
-                Article::query()->whereKey($articleId)->update($normalized);
+                $lockedArticle->fill($normalized)->save();
             }
             if ($hasRiskRelevantChanges) {
                 $article = $this->articleWorkflowTransitionService->contentChanged(Article::query()->findOrFail($articleId), $auditAdminId);
@@ -795,7 +810,14 @@ class ArticleGeoFlowService
             'rejected' => 'reject',
             default => 'approve',
         };
-        $this->performHumanAction($articleId, $action, $auditAdminId, trim($reviewNote), $expectedVersion);
+        $this->performHumanAction(
+            $articleId,
+            $action,
+            $auditAdminId,
+            trim($reviewNote),
+            $expectedVersion,
+            trim($riskOverrideReason),
+        );
 
         $result = $this->getArticle($articleId);
         if ($reviewStatus === 'auto_approved') {
@@ -829,7 +851,14 @@ class ArticleGeoFlowService
         return $this->getArticle($articleId);
     }
 
-    private function performHumanAction(int $articleId, string $action, int $adminId, ?string $note = null, ?int $expectedVersion = null): Article
+    private function performHumanAction(
+        int $articleId,
+        string $action,
+        int $adminId,
+        ?string $note = null,
+        ?int $expectedVersion = null,
+        ?string $riskOverrideReason = null,
+    ): Article
     {
         $article = Article::query()->find($articleId);
         if (! $article instanceof Article) {
@@ -837,7 +866,12 @@ class ArticleGeoFlowService
         }
         try {
             return $this->articleWorkflowTransitionService->humanAction(
-                $article, $action, $adminId, $note, $expectedVersion ?? (int) $article->workflow_version,
+                $article,
+                $action,
+                $adminId,
+                $note,
+                $expectedVersion ?? (int) $article->workflow_version,
+                $riskOverrideReason,
             );
         } catch (ArticleRiskGateException $exception) {
             throw $this->riskBlockedException($article->fresh(), $exception);

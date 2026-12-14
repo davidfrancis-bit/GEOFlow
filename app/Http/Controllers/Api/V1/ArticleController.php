@@ -106,7 +106,7 @@ class ArticleController extends BaseApiController
      */
     public function show(Request $request, int $article, ArticleGeoFlowService $articles): JsonResponse
     {
-        return $this->success($request, $articles->getArticle($article));
+        return $this->success($request, $articles->getPublicArticle($article));
     }
 
     /**

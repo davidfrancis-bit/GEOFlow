@@ -31,6 +31,20 @@ class Article extends Model
                 ? 'none'
                 : ($article->task_id ? 'scheduled' : 'hold');
         });
+
+        static::updating(function (Article $article): void {
+            $wasNewsSource = (string) $article->getOriginal('content_purpose') === self::CONTENT_PURPOSE_NEWS_SOURCE;
+            $isNewsSource = $article->isNewsSource();
+
+            if (($wasNewsSource || $isNewsSource) && $article->isDirty([
+                'title', 'excerpt', 'content', 'keywords', 'meta_description',
+            ])) {
+                $article->news_version = self::nextNewsVersion(
+                    (string) ($article->getOriginal('news_version') ?? ''),
+                );
+                $article->review_status = 'pending';
+            }
+        });
     }
 
     public function reviewContentHash(): string
@@ -260,5 +274,29 @@ class Article extends Model
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('status', 'published')->whereNull('deleted_at');
+    }
+
+    public function scopeNotNewsSource(Builder $query): Builder
+    {
+        return $query->where(function (Builder $articles): void {
+            $articles->whereNull('articles.content_purpose')
+                ->orWhere('articles.content_purpose', '!=', self::CONTENT_PURPOSE_NEWS_SOURCE);
+        });
+    }
+
+    private static function nextNewsVersion(string $version): string
+    {
+        if ($version === '') {
+            return 'v1';
+        }
+
+        if (preg_match('/^(.*?)(\d+)$/u', $version, $matches) === 1) {
+            $nextNumber = (string) ((int) $matches[2] + 1);
+            $prefix = mb_substr($matches[1], 0, max(0, 30 - mb_strlen($nextNumber, 'UTF-8')), 'UTF-8');
+
+            return $prefix.$nextNumber;
+        }
+
+        return mb_substr($version, 0, 27, 'UTF-8').'-2';
     }
 }

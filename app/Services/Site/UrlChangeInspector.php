@@ -39,6 +39,9 @@ final class UrlChangeInspector
     public function articles(array $site, bool $public = false): Builder
     {
         $query = $public ? Article::query() : Article::withTrashed();
+        if ($public) {
+            $query->notNewsSource();
+        }
         if ($site['key'] === 'primary') {
             return $public ? $query->published() : $query;
         }

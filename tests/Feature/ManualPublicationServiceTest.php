@@ -11,11 +11,13 @@ use App\Models\ManualPublication;
 use App\Models\ManualPublicationAccount;
 use App\Models\ManualPublicationPersona;
 use App\Models\SensitiveWord;
+use App\Services\GeoFlow\ArticleRiskScanner;
 use App\Services\GeoFlow\ManualPublicationDuplicateDetector;
 use App\Services\GeoFlow\ManualPublicationService;
 use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Tests\TestCase;
 
@@ -227,6 +229,87 @@ class ManualPublicationServiceTest extends TestCase
 
         $this->assertNull($publication->refresh()->article_id);
         $this->assertNotEmpty($publication->source_snapshot['title']);
+    }
+
+    public function test_news_source_rejection_retry_creates_a_new_row_with_version_and_preflight_history(): void
+    {
+        $admin = $this->admin('super_admin');
+        [$persona, $account] = $this->identity($admin);
+        $article = $this->article('approved');
+        $article->update([
+            'content_purpose' => Article::CONTENT_PURPOSE_NEWS_SOURCE,
+            'news_version' => 'v1',
+        ]);
+        app(ArticleRiskScanner::class)->record($article->fresh(), 'test');
+        $service = app(ManualPublicationService::class);
+        $original = $service->create($this->payload($persona, $account, $admin, [
+            'article_id' => $article->id,
+            'status' => ManualPublication::STATUS_READY,
+        ]), $admin);
+        $snapshot = $original->preflight_snapshot;
+
+        $inProgress = $service->transition($original, ManualPublication::STATUS_IN_PROGRESS, 1, $admin);
+        $failed = $service->transition(
+            $inProgress,
+            ManualPublication::STATUS_FAILED,
+            2,
+            $admin,
+            resultNote: '平台拒绝发布',
+            rejectionReasonCode: 'platform_rejected',
+        );
+        $retry = $service->transition($failed, ManualPublication::STATUS_READY, 3, $admin);
+
+        $this->assertNotSame($original->id, $retry->id);
+        $this->assertSame(ManualPublication::STATUS_FAILED, $original->fresh()->status);
+        $this->assertSame(ManualPublication::STATUS_READY, $retry->status);
+        $this->assertSame($article->id, $retry->article_id);
+        $this->assertSame('v1', $retry->news_version);
+        $this->assertSame($snapshot, $retry->preflight_snapshot);
+        $this->assertSame(2, ManualPublication::query()->where('article_id', $article->id)->count());
+    }
+
+    public function test_news_source_submission_rechecks_the_current_content_hash(): void
+    {
+        $admin = $this->admin('super_admin');
+        [$persona, $account] = $this->identity($admin);
+        $article = $this->article('approved');
+        $article->update([
+            'content_purpose' => Article::CONTENT_PURPOSE_NEWS_SOURCE,
+            'news_version' => 'v1',
+        ]);
+        app(ArticleRiskScanner::class)->record($article->fresh(), 'test');
+        $service = app(ManualPublicationService::class);
+        $publication = $service->create($this->payload($persona, $account, $admin, [
+            'article_id' => $article->id,
+            'status' => ManualPublication::STATUS_READY,
+        ]), $admin);
+
+        DB::table('articles')->where('id', $article->id)->update([
+            'content' => '修改后的文章正文',
+        ]);
+
+        try {
+            $service->transition($publication, ManualPublication::STATUS_IN_PROGRESS, 1, $admin);
+            $this->fail('A stale news-source preflight snapshot must not be submitted.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('预检已失效', $exception->getMessage());
+        }
+
+        $this->assertSame(ManualPublication::STATUS_READY, $publication->fresh()->status);
+    }
+
+    public function test_feature_flag_blocks_news_source_manual_publication_entry(): void
+    {
+        config()->set('geoflow.news_source_decoupling_enabled', false);
+        $admin = $this->admin('super_admin');
+        [$persona, $account] = $this->identity($admin);
+        $article = $this->article('approved');
+        $article->update(['content_purpose' => Article::CONTENT_PURPOSE_NEWS_SOURCE]);
+
+        $this->expectException(DomainException::class);
+        app(ManualPublicationService::class)->create($this->payload($persona, $account, $admin, [
+            'article_id' => $article->id,
+        ]), $admin);
     }
 
     public function test_similar_content_on_same_platform_is_flagged_across_different_articles(): void

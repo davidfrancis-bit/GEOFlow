@@ -66,6 +66,7 @@ class ManualPublicationController extends Controller
         $article = Article::query()
             ->whereKey((int) $request->query('article_id'))
             ->whereIn('review_status', ['approved', 'auto_approved'])
+            ->when(! config('geoflow.news_source_decoupling_enabled', true), fn (Builder $query): Builder => $query->notNewsSource())
             ->first(['id', 'title', 'content', 'review_status']);
 
         return view('admin.manual-publications.form', $this->formViewData($request, null, $article));
@@ -150,7 +151,7 @@ class ManualPublicationController extends Controller
         Gate::forUser($admin)->authorize($ability, $publication);
 
         try {
-            $this->service->transition(
+            $publication = $this->service->transition(
                 $publication,
                 $targetStatus,
                 (int) $request->validated('revision'),
@@ -233,6 +234,7 @@ class ManualPublicationController extends Controller
         $articleSearch = trim((string) $request->query('article_search'));
         $articles = Article::query()
             ->whereIn('review_status', ['approved', 'auto_approved'])
+            ->when(! config('geoflow.news_source_decoupling_enabled', true), fn (Builder $query): Builder => $query->notNewsSource())
             ->when($articleSearch !== '', function (Builder $query) use ($articleSearch): void {
                 $query->where('title', 'like', '%'.$articleSearch.'%');
             })

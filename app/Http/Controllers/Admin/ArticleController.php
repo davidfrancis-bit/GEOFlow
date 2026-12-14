@@ -936,6 +936,9 @@ class ArticleController extends Controller
                         $lockedArticle,
                         'article_content_changed',
                     );
+                    if ($lockedArticle->isNewsSource()) {
+                        $payload['review_status'] = 'keep';
+                    }
                 }
 
                 $latestScan = $lockedArticle->latestRiskScan()->first();
@@ -1685,7 +1688,13 @@ class ArticleController extends Controller
             default => null,
         };
         if ($reviewAction !== null) {
-            $article = $this->articleWorkflowTransitionService->humanAction($article, $reviewAction, $adminId, expectedVersion: (int) $article->workflow_version);
+            $article = $this->articleWorkflowTransitionService->humanAction(
+                $article,
+                $reviewAction,
+                $adminId,
+                expectedVersion: (int) $article->workflow_version,
+                riskOverrideReason: (string) ($payload['risk_override_reason'] ?? ''),
+            );
         }
         if ($payload['status'] === 'keep') {
             return $article;

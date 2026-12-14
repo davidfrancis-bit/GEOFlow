@@ -38,6 +38,8 @@ final class SiteScopedArticleQuery
     /** @param Builder<Article> $query @return Builder<Article> */
     public function applyForSiteKey(Builder $query, string $siteKey): Builder
     {
+        $query->notNewsSource();
+
         if ($siteKey === 'primary') {
             return $query
                 ->published()

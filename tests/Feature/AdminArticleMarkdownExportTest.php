@@ -170,6 +170,19 @@ class AdminArticleMarkdownExportTest extends TestCase
         $this->assertCount(3, $details['article_ids'] ?? []);
     }
 
+    public function test_prepare_rejects_news_source_articles_from_static_markdown_export(): void
+    {
+        $admin = $this->admin('export-news-source');
+        $article = $this->article(['content_purpose' => Article::CONTENT_PURPOSE_NEWS_SOURCE]);
+
+        $this->actingAs($admin, 'admin')
+            ->postJson(route('admin.articles.batch.export-markdown.prepare'), [
+                'article_ids' => [$article->id],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('article_ids');
+    }
+
     public function test_prepare_rejects_non_positive_and_non_integer_article_ids(): void
     {
         $admin = $this->admin('export-invalid-identifiers');
