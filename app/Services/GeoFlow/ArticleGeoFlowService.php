@@ -858,8 +858,7 @@ class ArticleGeoFlowService
         ?string $note = null,
         ?int $expectedVersion = null,
         ?string $riskOverrideReason = null,
-    ): Article
-    {
+    ): Article {
         $article = Article::query()->find($articleId);
         if (! $article instanceof Article) {
             throw new ApiException('article_not_found', '文章不存在', 404);
