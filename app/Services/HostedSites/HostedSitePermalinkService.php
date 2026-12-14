@@ -117,6 +117,7 @@ class HostedSitePermalinkService
         $profileId = (int) $channel->hostedSiteProfile?->id;
 
         return Article::query()
+            ->notNewsSource()
             ->whereNull('articles.deleted_at')
             ->whereIn('articles.review_status', ArticleWorkflow::PUBLISHABLE_REVIEW_STATUSES)
             ->whereIn('articles.status', ['private', 'published'])

@@ -5,6 +5,7 @@ namespace App\Services\GeoFlow;
 use App\Models\Article;
 use App\Models\ArticleRiskScan;
 use App\Models\SensitiveWord;
+use App\Support\GeoFlow\TraditionalChineseCharacterSet;
 use App\Support\Site\ArticleHtmlPresenter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -14,7 +15,7 @@ use RuntimeException;
 
 class ArticleRiskScanner
 {
-    public const SCAN_ALGORITHM_VERSION = '5';
+    public const SCAN_ALGORITHM_VERSION = '6';
 
     public const MAX_CONTENT_CHARACTERS = 200000;
 
@@ -142,6 +143,29 @@ class ArticleRiskScanner
             $matchCount++;
             $status = 'blocked';
             $matches[] = $verdict;
+        }
+
+        foreach (self::FIELDS as $field) {
+            $characters = array_values(array_unique([
+                ...TraditionalChineseCharacterSet::find($normalizedContent[$field]),
+                ...TraditionalChineseCharacterSet::find($this->visibleText($field, $normalizedContent[$field])),
+            ]));
+            if ($characters === []) {
+                continue;
+            }
+
+            $matchCount += count($characters);
+            $status = 'blocked';
+            $surface = $this->visibleText($field, $normalizedContent[$field]);
+            $matches[] = [
+                'word' => implode('', $characters),
+                'field' => $field,
+                'count' => count($characters),
+                'severity' => 'blocked',
+                'category' => 'non_simplified_chinese',
+                'suggestion' => '请将该字段中的繁体字转换为简体中文后重新提交。',
+                'snippet' => Str::limit($surface !== '' ? $surface : $normalizedContent[$field], 120),
+            ];
         }
 
         return [

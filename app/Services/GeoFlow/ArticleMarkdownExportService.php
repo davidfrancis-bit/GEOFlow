@@ -98,6 +98,7 @@ class ArticleMarkdownExportService
             $sequence = 0;
             foreach (array_chunk($articleIds, self::ARTICLE_CHUNK_SIZE) as $chunk) {
                 $articles = Article::query()
+                    ->notNewsSource()
                     ->select([
                         'id', 'title', 'slug', 'excerpt', 'content', 'category_id', 'author_id',
                         'original_keyword', 'keywords', 'meta_description', 'status', 'review_status',
@@ -333,6 +334,7 @@ class ArticleMarkdownExportService
     private function assertArticlesAvailable(array $articleIds): void
     {
         $availableIds = Article::query()
+            ->notNewsSource()
             ->whereIn('id', $articleIds)
             ->pluck('id')
             ->map(static fn (mixed $id): int => (int) $id)

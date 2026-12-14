@@ -38,9 +38,15 @@ final class SiteScopedArticleQuery
     /** @param Builder<Article> $query @return Builder<Article> */
     public function applyForSiteKey(Builder $query, string $siteKey): Builder
     {
+        $query->notNewsSource();
+
         if ($siteKey === 'primary') {
             return $query
                 ->published()
+                ->where(function (Builder $articles): void {
+                    $articles->whereNull('articles.content_purpose')
+                        ->orWhere('articles.content_purpose', Article::CONTENT_PURPOSE_WEBSITE);
+                })
                 ->where(function (Builder $articles): void {
                     $articles
                         ->whereNull('articles.task_id')

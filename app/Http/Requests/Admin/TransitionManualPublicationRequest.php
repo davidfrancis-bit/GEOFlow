@@ -27,6 +27,8 @@ class TransitionManualPublicationRequest extends FormRequest
                 'max:1000',
             ],
             'result_note' => ['nullable', 'string', 'max:5000'],
+            'rejection_reason_code' => ['nullable', 'string', 'max:40'],
+            'rejection_note' => ['nullable', 'string', 'max:5000'],
         ];
     }
 }

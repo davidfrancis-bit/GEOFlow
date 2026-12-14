@@ -6,6 +6,7 @@
     $selectedStatus = (string) ($filters['status'] ?? '');
     $selectedReviewStatus = (string) ($filters['review_status'] ?? '');
     $selectedAiQualityStatus = (string) ($filters['ai_quality_status'] ?? '');
+    $selectedContentPurpose = (string) ($filters['content_purpose'] ?? '');
     $selectedAuthorId = (int) ($filters['author_id'] ?? 0);
     $selectedDistributionChannelIds = collect($filters['distribution_channel_ids'] ?? [])
         ->map(fn ($id) => (int) $id)
@@ -199,6 +200,14 @@
                                 <option value="approved" @selected($selectedReviewStatus === 'approved')>{{ __('admin.articles.review.approved') }}</option>
                                 <option value="rejected" @selected($selectedReviewStatus === 'rejected')>{{ __('admin.articles.review.rejected') }}</option>
                                 <option value="auto_approved" @selected($selectedReviewStatus === 'auto_approved')>{{ __('admin.articles.review.auto_approved') }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">内容用途</label>
+                            <select name="content_purpose" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                <option value="">全部用途</option>
+                                <option value="website" @selected($selectedContentPurpose === 'website')>官网文章</option>
+                                <option value="news_source" @selected($selectedContentPurpose === 'news_source')>新闻源稿件</option>
                             </select>
                         </div>
                         <div>

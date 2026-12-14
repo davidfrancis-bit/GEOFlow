@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches:
-      - main
+      - '**'
 
 permissions:
   contents: read
@@ -31,6 +31,9 @@ jobs:
           coverage: none
           tools: composer:v2
 
+      - name: Lint tracked PHP files
+        run: git ls-files -z -- '*.php' | xargs -0 -n1 -P2 php -l
+
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -50,7 +53,7 @@ jobs:
         run: npm ci
 
       - name: Check PHP formatting
-        run: vendor/bin/pint --test
+        run: ./vendor/bin/pint --test
 
       - name: Check management operation and route coverage drift
         run: php scripts/export-management-coverage.php --check
@@ -67,7 +70,9 @@ jobs:
         run: npm run build
 
       - name: Run PHP test suite
-        run: composer test
+        run: |
+          php artisan config:clear --ansi
+          php artisan test
 
       - name: Verify signed standalone CLI in an isolated installation
         run: php packages/geoflow-cli/smoke.php
@@ -184,6 +189,28 @@ jobs:
 
       - name: Install JavaScript dependencies
         run: npm ci
+
+      - name: Create PostgreSQL migration-roundtrip database
+        env:
+          PGPASSWORD: geoflow_test_password
+        run: createdb --host=127.0.0.1 --port=5432 --username=geoflow_test geoflow_migration_test
+
+      - name: Exercise PostgreSQL migration up, down, and up
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:F8W2mzf4t4dfHiV8x1GOf0HA+aOg8Z8BQPjiRT0Dh1o=
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: geoflow_migration_test
+          DB_USERNAME: geoflow_test
+          DB_PASSWORD: geoflow_test_password
+          DB_URL: ''
+          GEOFLOW_SECURITY_FRESH_INSTALL_CONFIRMED: 'true'
+        run: |
+          php artisan migrate --force --no-interaction
+          php artisan migrate:rollback --step=1 --force --no-interaction
+          php artisan migrate --force --no-interaction
 
       - name: Build production assets
         run: npm run build

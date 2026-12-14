@@ -46,6 +46,54 @@ class ArticleRiskScannerTest extends TestCase
         $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $result['dictionary_hash']);
     }
 
+    public function test_traditional_chinese_in_title_and_body_is_blocked_with_field_findings(): void
+    {
+        $result = $this->scanner()->scan([
+            'title' => '臺灣新聞',
+            'content' => '資料顯示市場發展快速。',
+        ]);
+
+        $this->assertSame('blocked', $result['status']);
+        $findings = array_values(array_filter(
+            $result['matches'],
+            static fn (array $match): bool => $match['category'] === 'non_simplified_chinese',
+        ));
+        $this->assertSame(['title', 'content'], array_column($findings, 'field'));
+        $this->assertStringContainsString('灣', $findings[0]['word']);
+        foreach (['資', '顯', '發'] as $character) {
+            $this->assertStringContainsString($character, $findings[1]['word']);
+        }
+    }
+
+    public function test_simplified_chinese_numbers_latin_letters_and_punctuation_are_allowed(): void
+    {
+        $result = $this->scanner()->scan([
+            'title' => '人工智能发展 2025 GEOFlow',
+            'excerpt' => '内容简洁、信息准确。',
+            'content' => '城市发展带来新的机会。',
+            'keywords' => '人工智能, GEOFlow',
+            'meta_description' => '欢迎了解更多内容！',
+        ]);
+
+        $this->assertSame('clean', $result['status']);
+        $this->assertSame([], $result['matches']);
+    }
+
+    public function test_mixed_simplified_and_traditional_content_is_blocked(): void
+    {
+        $result = $this->scanner()->scan([
+            'title' => '简体中文标题',
+            'content' => '这篇文章介绍城市发展與產業变化。',
+        ]);
+
+        $this->assertSame('blocked', $result['status']);
+        $this->assertContains(
+            'non_simplified_chinese',
+            array_column($result['matches'], 'category'),
+        );
+        $this->assertContains('content', array_column($result['matches'], 'field'));
+    }
+
     public function test_it_matches_unicode_case_insensitively_across_supported_fields(): void
     {
         SensitiveWord::query()->create([
